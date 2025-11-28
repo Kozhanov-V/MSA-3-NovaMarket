@@ -1,0 +1,128 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+
+Person(customer, "Mobile Customer", "Покупатель, использующий мобильное приложение.")
+Person(webCustomer, "Web Customer", "Покупатель, использующий веб-приложение.")
+Person(chatBotUser, "Chat Bot User", "Покупатель, использующий чат-бота в мессенджерах.")
+Person(voiceUser, "Voice Assistant User", "Покупатель, использующий голосового ассистента.")
+Person(seller, "Seller", "Продавец, управляющий товарами и заказами.")
+
+System_Boundary(novamarket, "NovaMarket Platform") {
+
+    Container(mobileApp, "Mobile App", "iOS / Android", "Мобильное приложение покупателя.")
+    Container(webApp, "Web App", "SPA / React", "Веб-приложение покупателя.")
+    Container(chatBot, "Chat Bot Integration", "Node.js", "Интеграция с чат-ботами и мессенджерами.")
+    Container(voiceAdapter, "Voice Assistant Adapter", "Node.js", "Интеграция с голосовыми ассистентами.")
+    Container(sellerApp, "Seller App", "Web / Mobile", "Интерфейс продавца для управления товарами и заказами.")
+
+    Container(nginx, "API Gateway / NGINX", "NGINX, REST/HTTP", "Единая точка входа для всех клиентских приложений. Маршрутизация и кросс-сервисные политики.")
+    Container(bffCustomer, "Customer BFF", "Node.js / NestJS", "BFF / API Composition для клиентских каналов. Агрегация данных профиля, истории заказов, рекомендаций.")
+
+    Container(messageBus, "Event Bus", "Kafka / RabbitMQ", "Асинхронный обмен событиями между микросервисами (event-driven архитектура).")
+
+    Container(orderService, "Order Service", "Java / Spring Boot", "Управление жизненным циклом заказов и Saga оформления заказа.")
+    Container(cartService, "Cart Service", "Node.js / NestJS", "Управление корзиной покупателя.")
+    Container(catalogService, "Catalog Service", "Java / Spring Boot", "Каталог товаров, описания, фото, категории.")
+    Container(inventoryService, "Inventory Service", "Go / gRPC", "Управление остатками и резервированием товаров.")
+    Container(pricingService, "Pricing Service", "Java / Spring Boot", "Расчёт цен, промо и итоговых сумм.")
+    Container(paymentService, "Payment Service", "Java / Spring Boot", "Интеграция с платёжным шлюзом, управление платежами и тайм-аутами.")
+    Container(deliveryService, "Delivery Service", "Java / Spring Boot", "Интеграция со службой доставки и трекинг статуса доставки.")
+    Container(notificationService, "Notification Service", "Node.js", "Отправка email/SMS/push-уведомлений.")
+    Container(customerService, "Customer Service", "Java / Spring Boot", "Профили покупателей, адреса и настройки.")
+    Container(sellerService, "Seller Service", "Java / Spring Boot", "Профили продавцов, их магазины и настройки.")
+    Container(auditService, "Audit / Event Store", "Java / Spring Boot", "Хранение бизнес-событий и аудит.")
+
+    Container(orderHistoryService, "Order History Service", "Java / Spring Boot", "CQRS read-model по истории заказов. Агрегирует данные заказов, платежей, доставки, чеков и отзывов.")
+    Container(reviewService, "Review Service", "Node.js", "Управление отзывами покупателей о товарах и заказах.")
+    Container(receiptService, "Receipt Service", "Java / Spring Boot", "Формирование и хранение чеков / квитанций по заказам.")
+
+    ContainerDb(orderDb, "Order DB", "PostgreSQL", "Состояние заказов и их история (write-модель).")
+    ContainerDb(cartDb, "Cart DB", "Redis", "Состояние корзины по пользователям.")
+    ContainerDb(catalogDb, "Catalog DB", "PostgreSQL", "Товары, категории, отзывы (основные данные).")
+    ContainerDb(inventoryDb, "Inventory DB", "PostgreSQL", "Остатки и резервы товаров.")
+    ContainerDb(pricingDb, "Pricing DB", "PostgreSQL", "Базовые цены и промо-настройки.")
+    ContainerDb(paymentDb, "Payment DB", "PostgreSQL", "Платежи, статусы и возвраты.")
+    ContainerDb(deliveryDb, "Delivery DB", "PostgreSQL", "Заявки на доставку, трекинг посылок.")
+    ContainerDb(notificationDb, "Notification DB", "MongoDB", "Шаблоны и логи уведомлений.")
+    ContainerDb(customerDb, "Customer DB", "PostgreSQL", "Покупатели, адреса и настройки.")
+    ContainerDb(sellerDb, "Seller DB", "PostgreSQL", "Продавцы и их магазины.")
+    ContainerDb(auditDb, "Audit Store", "Kafka topics / S3", "Долговременное хранение доменных событий.")
+    ContainerDb(orderHistoryDb, "Order History DB", "PostgreSQL / Elasticsearch", "Денормализованная read-модель истории заказов.")
+    ContainerDb(reviewDb, "Review DB", "PostgreSQL", "Отзывы покупателей.")
+    ContainerDb(receiptDb, "Receipt DB", "PostgreSQL", "Чеки / квитанции по заказам.")
+}
+
+System_Ext(paymentGateway, "Payment Gateway", "Внешний платёжный провайдер.")
+System_Ext(logisticsProvider, "Logistics Provider", "Внешняя служба доставки.")
+System_Ext(notificationChannels, "Notification Channels", "Провайдеры Email/SMS/Push.")
+
+Rel(customer, mobileApp, "Использует", "HTTPS/JSON")
+Rel(webCustomer, webApp, "Использует", "HTTPS/JSON")
+Rel(chatBotUser, chatBot, "Использует", "Messaging APIs")
+Rel(voiceUser, voiceAdapter, "Использует", "Voice APIs")
+Rel(seller, sellerApp, "Использует", "HTTPS/JSON")
+
+Rel(mobileApp, nginx, "API-запросы", "HTTPS/JSON")
+Rel(webApp, nginx, "API-запросы", "HTTPS/JSON")
+Rel(chatBot, nginx, "API-запросы", "HTTPS/JSON")
+Rel(voiceAdapter, nginx, "API-запросы", "HTTPS/JSON")
+Rel(sellerApp, nginx, "API-запросы", "HTTPS/JSON")
+
+Rel(nginx, bffCustomer, "Маршрутизация /api/customer/**", "REST")
+Rel(nginx, orderService, "Маршрутизация /orders, /order-status", "REST")
+Rel(nginx, customerService, "Маршрутизация /customers", "REST")
+Rel(nginx, sellerService, "Маршрутизация /sellers", "REST")
+
+Rel(bffCustomer, orderHistoryService, "Получение истории заказов и деталей", "REST")
+Rel(bffCustomer, receiptService, "Загрузка чеков по заказу", "REST")
+Rel(bffCustomer, reviewService, "Создание и получение отзывов", "REST")
+
+Rel(orderService, orderDb, "Читает/записывает", "SQL")
+Rel(cartService, cartDb, "Читает/записывает", "Redis")
+Rel(catalogService, catalogDb, "Читает/записывает", "SQL")
+Rel(inventoryService, inventoryDb, "Читает/записывает", "SQL")
+Rel(pricingService, pricingDb, "Читает/записывает", "SQL")
+Rel(paymentService, paymentDb, "Читает/записывает", "SQL")
+Rel(deliveryService, deliveryDb, "Читает/записывает", "SQL")
+Rel(notificationService, notificationDb, "Читает/записывает", "NoSQL")
+Rel(customerService, customerDb, "Читает/записывает", "SQL")
+Rel(sellerService, sellerDb, "Читает/записывает", "SQL")
+Rel(auditService, auditDb, "Записывает события", "event stream")
+Rel(reviewService, reviewDb, "Читает/записывает", "SQL")
+Rel(receiptService, receiptDb, "Читает/записывает", "SQL")
+
+Rel(orderHistoryService, orderHistoryDb, "Читает/записывает", "SQL / индекс")
+
+Rel(paymentService, paymentGateway, "Создаёт и подтверждает платежи", "HTTPS/JSON")
+Rel(deliveryService, logisticsProvider, "Создаёт заявки на доставку, получает статусы", "HTTPS/JSON")
+Rel(notificationService, notificationChannels, "Отправляет сообщения", "SMTP / SMS / Push API")
+
+Rel(orderService, messageBus, "Publishes: OrderCreated, OrderPaid, OrderCancelled, OrderCompleted", "event")
+Rel(paymentService, messageBus, "Publishes: PaymentSucceeded, PaymentFailed", "event")
+Rel(deliveryService, messageBus, "Publishes: DeliveryRequested, DeliveryDelivered", "event")
+Rel(receiptService, messageBus, "Publishes: ReceiptIssued", "event")
+Rel(reviewService, messageBus, "Publishes: ReviewCreated", "event")
+Rel(notificationService, messageBus, "Publishes: NotificationSent", "event")
+
+Rel(messageBus, orderHistoryService, "Subscribes: OrderCreated, OrderPaid, OrderCancelled, OrderCompleted,\nPaymentSucceeded, PaymentFailed, DeliveryDelivered,\nReceiptIssued, ReviewCreated, NotificationSent", "event")
+
+Rel(inventoryService, messageBus, "Publishes: StockReserved, StockReservationFailed, StockReservationReleased", "event")
+Rel(messageBus, orderService, "Subscribes: StockReserved, StockReservationFailed,\nPaymentSucceeded, PaymentFailed, DeliveryDelivered", "event")
+
+note right of orderHistoryService
+  Pattern: CQRS Read Model
+  Подписывается на доменные события через Event Bus
+  и строит денормализованные представления истории заказов.
+  Обеспечивает быстрые SELECT-запросы для UI.
+end note
+
+note right of bffCustomer
+  Pattern: BFF / API Composition
+  Агрегирует данные для мобильного приложения, веба,
+  чат-ботов и голосовых ассистентов.
+  Для сценария истории заказов читает Order History Service
+  и при необходимости обращается к Receipt/Review сервисам.
+end note
+
+@enduml

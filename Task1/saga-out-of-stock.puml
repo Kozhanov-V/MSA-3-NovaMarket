@@ -1,0 +1,68 @@
+@startuml
+title NovaMarket Order Saga - Out of stock scenario
+
+actor "Mobile App" as MobileApp
+participant "API Gateway / NGINX" as ApiGw
+participant "Cart Service" as Cart
+participant "Order Service" as Order
+participant "Catalog Service" as Catalog
+participant "Pricing Service" as Pricing
+participant "Inventory Service" as Inventory
+participant "Notification Service" as Notification
+queue "Message Broker" as Broker
+
+== Checkout and order creation ==
+
+MobileApp -> ApiGw: POST /api/v1/orders\n(cartId, delivery, paymentMethod)
+ApiGw -> Order: POST /orders
+
+Order -> Cart: GET /cart/{cartId}
+Cart --> Order: cart items
+
+Order -> Catalog: GET /products/validate
+Catalog --> Order: products are valid
+
+Order -> Pricing: POST /pricing/calculate
+Pricing --> Order: totals
+
+Order -> Order: create order in PENDING state
+Order -> Broker: publish OrderCreated
+note right of Broker
+  domain event: OrderCreated
+end note
+
+== Stock reservation fails ==
+
+Broker -> Inventory: OrderCreated
+Inventory -> Inventory: check stock\n(not enough quantity)
+Inventory -> Broker: publish StockReservationFailed
+note right of Broker
+  failure event: StockReservationFailed
+  reason = OUT_OF_STOCK
+end note
+
+Broker -> Order: StockReservationFailed
+Order -> Order: set status = CANCELLED\nreason = OUT_OF_STOCK
+Order -> Broker: publish OrderCancelled
+note right of Broker
+  compensation event: OrderCancelled
+  orderId, reason
+end note
+
+== Notifications ==
+
+Order -> Broker: publish NotificationRequested
+note right of Broker
+  domain event: NotificationRequested
+  template = "order_cancelled_out_of_stock"
+  orderId
+end note
+
+Broker -> Notification: NotificationRequested
+Notification -> Notification: send "out of stock" message
+Notification -> Broker: publish NotificationSent
+note right of Broker
+  domain event: NotificationSent
+end note
+
+@enduml

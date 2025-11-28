@@ -1,0 +1,130 @@
+@startuml
+title NovaMarket Order Saga - Successful flow
+
+actor "Mobile App" as MobileApp
+participant "API Gateway / NGINX" as ApiGw
+participant "Cart Service" as Cart
+participant "Order Service" as Order
+participant "Catalog Service" as Catalog
+participant "Pricing Service" as Pricing
+participant "Inventory Service" as Inventory
+participant "Payment Service" as Payment
+participant "Delivery Service" as Delivery
+participant "Notification Service" as Notification
+queue "Message Broker" as Broker
+participant "Payment Gateway" as PayGateway
+participant "Logistics Provider" as Logistics
+
+== Checkout and order creation ==
+
+MobileApp -> ApiGw: POST /api/v1/orders\n(cartId, delivery, paymentMethod)
+ApiGw -> Order: POST /orders
+
+Order -> Cart: GET /cart/{cartId}
+Cart --> Order: cart items
+
+Order -> Catalog: GET /products/validate\n(productIds, quantities)
+Catalog --> Order: products are valid
+
+Order -> Pricing: POST /pricing/calculate\n(cartItems)
+Pricing --> Order: priced items, totals
+
+Order -> Order: validate cart, prices, availability
+Order -> Broker: publish OrderCreated
+note right of Broker
+  domain event: OrderCreated
+  orderId, customerId, items, totals
+end note
+
+Broker -> Inventory: OrderCreated
+Inventory -> Inventory: check and reserve stock
+Inventory -> Broker: publish StockReserved
+note right of Broker
+  domain event: StockReserved
+  orderId, reservedItems
+end note
+
+Broker -> Order: StockReserved
+Order -> Order: set status = AWAITING_PAYMENT
+Order -> Broker: publish OrderStockReserved
+note right of Broker
+  domain event: OrderStockReserved
+  orderId, reservedItems
+end note
+
+== Payment ==
+
+Broker -> Payment: OrderStockReserved
+Payment -> Payment: create payment record
+Payment -> Broker: publish PaymentInitiated
+note right of Broker
+  domain event: PaymentInitiated
+  orderId, paymentId, amount
+end note
+
+Payment -> PayGateway: create charge / redirect
+PayGateway --> Payment: payment approved
+
+Payment -> Payment: mark payment as SUCCESS
+Payment -> Broker: publish PaymentSucceeded
+note right of Broker
+  domain event: PaymentSucceeded
+  orderId, paymentId
+end note
+
+Broker -> Order: PaymentSucceeded
+Order -> Order: set status = PAID
+Order -> Broker: publish OrderPaid
+note right of Broker
+  domain event: OrderPaid
+  orderId, paymentId
+end note
+
+== Delivery request ==
+
+Broker -> Delivery: OrderPaid
+Delivery -> Logistics: create shipment\n(orderId, address, items)
+Logistics --> Delivery: shipment accepted\n(trackingNumber)
+
+Delivery -> Delivery: save shipment, tracking
+Delivery -> Broker: publish DeliveryRequested
+note right of Broker
+  domain event: DeliveryRequested
+  orderId, trackingNumber
+end note
+
+== Later: delivery completed ==
+
+Logistics -> Delivery: delivery status = DELIVERED
+Delivery -> Delivery: update shipment status
+Delivery -> Broker: publish DeliveryDelivered
+note right of Broker
+  domain event: DeliveryDelivered
+  orderId, trackingNumber
+end note
+
+Broker -> Order: DeliveryDelivered
+Order -> Order: set status = COMPLETED
+Order -> Broker: publish OrderCompleted
+note right of Broker
+  domain event: OrderCompleted
+  orderId
+end note
+
+== Notifications ==
+
+Order -> Broker: publish NotificationRequested
+note right of Broker
+  domain event: NotificationRequested
+  channels, template="order_delivered", orderId
+end note
+
+Broker -> Notification: NotificationRequested
+Notification -> Notification: render and send message
+Notification -> Broker: publish NotificationSent
+note right of Broker
+  domain event: NotificationSent
+  orderId, channel, status
+end note
+
+@enduml
